@@ -1,0 +1,1793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flight Delay Prediction — ML Platform Blueprint</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050810;
+    --surface: #0c1220;
+    --surface2: #111827;
+    --border: #1e2d47;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --accent3: #7c3aed;
+    --green: #10b981;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 1000;
+    opacity: 0.4;
+  }
+
+  /* ── HEADER ── */
+  header {
+    padding: 3rem 4rem 2rem;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  header::after {
+    content: '';
+    position: absolute;
+    top: -60px; right: -80px;
+    width: 400px; height: 400px;
+    background: radial-gradient(circle, rgba(0,212,255,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .header-tag {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--accent);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .header-tag::before { content: '▶'; font-size: 0.5rem; }
+  h1 {
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+  h1 span { color: var(--accent); }
+  .header-meta {
+    display: flex; gap: 2rem; margin-top: 1.5rem; flex-wrap: wrap;
+  }
+  .meta-pill {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    padding: 0.3rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid;
+    display: flex; align-items: center; gap: 0.4rem;
+  }
+  .meta-pill.blue { border-color: var(--accent); color: var(--accent); }
+  .meta-pill.orange { border-color: var(--accent2); color: var(--accent2); }
+  .meta-pill.purple { border-color: var(--accent3); color: var(--accent3); }
+  .meta-pill.green { border-color: var(--green); color: var(--green); }
+
+  /* ── NAV ── */
+  nav {
+    display: flex; gap: 0; overflow-x: auto;
+    border-bottom: 1px solid var(--border);
+    padding: 0 4rem;
+    scrollbar-width: none;
+  }
+  nav::-webkit-scrollbar { display: none; }
+  .nav-btn {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    padding: 1rem 1.4rem;
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .nav-btn:hover { color: var(--text); }
+  .nav-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ── MAIN ── */
+  main { padding: 3rem 4rem; max-width: 1600px; margin: 0 auto; }
+  .section { display: none; animation: fadeIn 0.3s ease; }
+  .section.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ── SECTION TITLES ── */
+  .section-header { margin-bottom: 2.5rem; }
+  .section-header h2 {
+    font-size: 1.8rem; font-weight: 700; letter-spacing: -0.02em;
+    display: flex; align-items: center; gap: 0.75rem;
+  }
+  .section-header p { color: var(--muted); margin-top: 0.5rem; font-size: 0.9rem; line-height: 1.6; }
+
+  /* ── ARCH DIAGRAM ── */
+  .arch-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 2rem;
+  }
+  .arch-cell {
+    background: var(--surface);
+    padding: 1.5rem;
+    transition: background 0.2s;
+    cursor: default;
+  }
+  .arch-cell:hover { background: var(--surface2); }
+  .arch-cell .cell-num {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
+  }
+  .arch-cell .cell-icon { font-size: 1.8rem; margin-bottom: 0.75rem; }
+  .arch-cell .cell-title { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.4rem; }
+  .arch-cell .cell-sub { font-size: 0.75rem; color: var(--muted); line-height: 1.5; }
+  .arch-cell .cell-stack {
+    display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.75rem;
+  }
+  .tag {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    background: rgba(0,212,255,0.08);
+    color: var(--accent);
+    border: 1px solid rgba(0,212,255,0.2);
+  }
+  .tag.orange { background: rgba(255,107,53,0.08); color: var(--accent2); border-color: rgba(255,107,53,0.2); }
+  .tag.purple { background: rgba(124,58,237,0.08); color: #a78bfa; border-color: rgba(124,58,237,0.2); }
+  .tag.green { background: rgba(16,185,129,0.08); color: var(--green); border-color: rgba(16,185,129,0.2); }
+  .tag.yellow { background: rgba(245,158,11,0.08); color: var(--yellow); border-color: rgba(245,158,11,0.2); }
+
+  /* ── CODE BLOCKS ── */
+  .code-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+  }
+  .code-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0.75rem 1.25rem;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+  }
+  .code-title {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .code-title .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot-red { background: #ef4444; }
+  .dot-yellow { background: #f59e0b; }
+  .dot-green { background: #10b981; }
+  .copy-btn {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    padding: 0.25rem 0.6rem;
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+  pre {
+    padding: 1.5rem;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    line-height: 1.7;
+    color: #a8b4c8;
+  }
+  pre .kw { color: #7c9fff; }
+  pre .fn { color: #ffd700; }
+  pre .str { color: #98c379; }
+  pre .cm { color: #4a5568; font-style: italic; }
+  pre .num { color: #e5c07b; }
+  pre .cls { color: #e06c75; }
+  pre .dec { color: #c678dd; }
+
+  /* ── PIPELINE FLOW ── */
+  .pipeline {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    overflow-x: auto;
+    padding-bottom: 1rem;
+    margin-bottom: 2rem;
+  }
+  .pipeline-step {
+    flex: 1;
+    min-width: 160px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1.25rem 1rem;
+    position: relative;
+    transition: all 0.2s;
+  }
+  .pipeline-step:first-child { border-radius: 10px 0 0 10px; }
+  .pipeline-step:last-child { border-radius: 0 10px 10px 0; }
+  .pipeline-step:hover { background: var(--surface2); border-color: var(--accent); z-index: 1; }
+  .pipeline-step::after {
+    content: '▶';
+    position: absolute;
+    right: -12px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 0.7rem;
+    z-index: 2;
+    background: var(--bg);
+    padding: 2px;
+  }
+  .pipeline-step:last-child::after { display: none; }
+  .step-num {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--accent);
+    margin-bottom: 0.4rem;
+  }
+  .step-title { font-weight: 700; font-size: 0.85rem; margin-bottom: 0.3rem; }
+  .step-detail { font-size: 0.7rem; color: var(--muted); line-height: 1.4; }
+
+  /* ── TWO COL ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+
+  /* ── INFO CARDS ── */
+  .info-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.5rem;
+  }
+  .info-card h3 { font-size: 0.95rem; font-weight: 700; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+  .info-card ul { list-style: none; }
+  .info-card ul li {
+    font-size: 0.8rem;
+    color: var(--muted);
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-start; gap: 0.5rem;
+    line-height: 1.4;
+  }
+  .info-card ul li:last-child { border-bottom: none; }
+  .info-card ul li::before { content: '→'; color: var(--accent); flex-shrink: 0; font-family: var(--mono); font-size: 0.7rem; margin-top: 1px; }
+
+  /* ── METRICS ── */
+  .metrics-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; margin-bottom: 2rem; }
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    text-align: center;
+  }
+  .metric-val { font-size: 1.8rem; font-weight: 800; font-family: var(--mono); color: var(--accent); }
+  .metric-label { font-size: 0.7rem; color: var(--muted); margin-top: 0.25rem; }
+
+  /* ── FILE TREE ── */
+  .file-tree {
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    line-height: 1.8;
+    color: #a8b4c8;
+  }
+  .file-tree .dir { color: var(--accent); font-weight: 700; }
+  .file-tree .py { color: #ffd700; }
+  .file-tree .yaml { color: #98c379; }
+  .file-tree .docker { color: #4fc3f7; }
+  .file-tree .md { color: #c678dd; }
+  .file-tree .req { color: var(--accent2); }
+
+  /* ── TIMELINE ── */
+  .timeline { position: relative; padding-left: 2rem; }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 0.5rem; top: 0; bottom: 0;
+    width: 1px;
+    background: var(--border);
+  }
+  .tl-item {
+    position: relative;
+    padding-bottom: 2rem;
+  }
+  .tl-item::before {
+    content: '';
+    position: absolute;
+    left: -1.63rem; top: 0.35rem;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--bg);
+  }
+  .tl-phase {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--accent);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.4rem;
+  }
+  .tl-title { font-weight: 700; font-size: 1rem; margin-bottom: 0.5rem; }
+  .tl-desc { font-size: 0.82rem; color: var(--muted); line-height: 1.6; }
+  .tl-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
+
+  /* ── ACCORDION ── */
+  .accordion { margin-bottom: 0.75rem; }
+  .acc-header {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: var(--sans);
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text);
+    transition: all 0.2s;
+  }
+  .acc-header:hover { background: var(--surface2); border-color: var(--accent); }
+  .acc-header.open { border-radius: 8px 8px 0 0; border-color: var(--accent); color: var(--accent); }
+  .acc-icon { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); transition: transform 0.2s; }
+  .acc-header.open .acc-icon { transform: rotate(45deg); color: var(--accent); }
+  .acc-body {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-top: none;
+    border-radius: 0 0 8px 8px;
+    overflow: hidden;
+  }
+  .acc-body.open { display: block; }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 900px) {
+    header, nav, main { padding-left: 1.5rem; padding-right: 1.5rem; }
+    .arch-grid { grid-template-columns: 1fr 1fr; }
+    .two-col, .three-col { grid-template-columns: 1fr; }
+    .metrics-row { grid-template-columns: repeat(3, 1fr); }
+    .pipeline { flex-direction: column; }
+    .pipeline-step { min-width: auto; border-radius: 8px !important; }
+    .pipeline-step::after { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-tag">End-to-End ML System · Production Project</div>
+  <h1>Flight Delay<br><span>Prediction Platform</span></h1>
+  <div class="header-meta">
+    <span class="meta-pill blue">🛠 ETL Pipeline</span>
+    <span class="meta-pill orange">🤖 ML Modeling</span>
+    <span class="meta-pill purple">⚙️ MLOps</span>
+    <span class="meta-pill green">☁️ Cloud Deploy</span>
+    <span class="meta-pill blue">📊 Monitoring</span>
+  </div>
+</header>
+
+<nav>
+  <button class="nav-btn active" onclick="showSection('overview', this)">🗺 Overview</button>
+  <button class="nav-btn" onclick="showSection('etl', this)">🔄 ETL Pipeline</button>
+  <button class="nav-btn" onclick="showSection('ml', this)">🧠 ML Modeling</button>
+  <button class="nav-btn" onclick="showSection('mlops', this)">⚙️ MLOps</button>
+  <button class="nav-btn" onclick="showSection('api', this)">🚀 API & Deploy</button>
+  <button class="nav-btn" onclick="showSection('monitoring', this)">📊 Monitoring</button>
+  <button class="nav-btn" onclick="showSection('structure', this)">📁 Project Structure</button>
+  <button class="nav-btn" onclick="showSection('cicd', this)">🔁 CI/CD</button>
+</nav>
+
+<main>
+
+<!-- ════════════════ OVERVIEW ════════════════ -->
+<div id="overview" class="section active">
+  <div class="section-header">
+    <h2>🗺 System Architecture Overview</h2>
+    <p>A production-grade ML platform covering the full lifecycle: raw data ingestion → feature engineering → model training → deployment → monitoring.</p>
+  </div>
+
+  <div class="arch-grid">
+    <div class="arch-cell">
+      <div class="cell-num">01 / DATA LAYER</div>
+      <div class="cell-icon">✈️</div>
+      <div class="cell-title">Data Ingestion</div>
+      <div class="cell-sub">BTS Open Flights dataset via Aviation Edge or OpenSky API. Historical + real-time feed.</div>
+      <div class="cell-stack">
+        <span class="tag">Python</span>
+        <span class="tag">Requests</span>
+        <span class="tag orange">Airflow</span>
+      </div>
+    </div>
+    <div class="arch-cell">
+      <div class="cell-num">02 / PROCESSING</div>
+      <div class="cell-icon">⚙️</div>
+      <div class="cell-title">ETL Pipeline</div>
+      <div class="cell-sub">Extract, clean, validate, transform. Feature engineering. Store in Postgres + Parquet.</div>
+      <div class="cell-stack">
+        <span class="tag">Pandas</span>
+        <span class="tag">Pydantic</span>
+        <span class="tag green">dbt</span>
+      </div>
+    </div>
+    <div class="arch-cell">
+      <div class="cell-num">03 / STORAGE</div>
+      <div class="cell-icon">🗄️</div>
+      <div class="cell-title">Data Store</div>
+      <div class="cell-sub">PostgreSQL for structured data. S3/GCS for raw & parquet files. Feature Store via Feast.</div>
+      <div class="cell-stack">
+        <span class="tag">PostgreSQL</span>
+        <span class="tag orange">S3</span>
+        <span class="tag purple">Feast</span>
+      </div>
+    </div>
+    <div class="arch-cell">
+      <div class="cell-num">04 / ML</div>
+      <div class="cell-icon">🤖</div>
+      <div class="cell-title">Model Training</div>
+      <div class="cell-sub">XGBoost + LightGBM + Logistic Regression. Hyperopt tuning. Cross-validation.</div>
+      <div class="cell-stack">
+        <span class="tag">XGBoost</span>
+        <span class="tag">LightGBM</span>
+        <span class="tag green">Scikit-learn</span>
+      </div>
+    </div>
+    <div class="arch-cell">
+      <div class="cell-num">05 / EXPERIMENT</div>
+      <div class="cell-icon">🧪</div>
+      <div class="cell-title">Experiment Tracking</div>
+      <div class="cell-sub">MLflow for run tracking, artifact logging, model registry, and comparison.</div>
+      <div class="cell-stack">
+        <span class="tag purple">MLflow</span>
+        <span class="tag">DVC</span>
+        <span class="tag orange">W&amp;B</span>
+      </div>
+    </div>
+    <div class="arch-cell">
+      <div class="cell-num">06 / SERVING</div>
+      <div class="cell-icon">🚀</div>
+      <div class="cell-title">Model Serving</div>
+      <div class="cell-sub">FastAPI inference endpoint. Docker container. Health checks + batch prediction support.</div>
+      <div class="cell-stack">
+        <span class="tag">FastAPI</span>
+        <span class="tag orange">Docker</span>
+        <span class="tag green">Uvicorn</span>
+      </div>
+    </div>
+    <div class="arch-cell">
+      <div class="cell-num">07 / CLOUD</div>
+      <div class="cell-icon">☁️</div>
+      <div class="cell-title">Cloud Deployment</div>
+      <div class="cell-sub">AWS ECS Fargate or GCP Cloud Run. Auto-scaling, load balancing, secrets management.</div>
+      <div class="cell-stack">
+        <span class="tag orange">AWS ECS</span>
+        <span class="tag">GCP Run</span>
+        <span class="tag purple">Terraform</span>
+      </div>
+    </div>
+    <div class="arch-cell">
+      <div class="cell-num">08 / OBSERVE</div>
+      <div class="cell-icon">📊</div>
+      <div class="cell-title">Monitoring</div>
+      <div class="cell-sub">Evidently AI for data drift. Prometheus + Grafana dashboards. Alerting on model decay.</div>
+      <div class="cell-stack">
+        <span class="tag">Evidently</span>
+        <span class="tag green">Prometheus</span>
+        <span class="tag purple">Grafana</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="metrics-row">
+    <div class="metric-card"><div class="metric-val">8</div><div class="metric-label">System Layers</div></div>
+    <div class="metric-card"><div class="metric-val">~85%</div><div class="metric-label">Target Accuracy</div></div>
+    <div class="metric-card"><div class="metric-val">&lt;200ms</div><div class="metric-label">P99 Latency</div></div>
+    <div class="metric-card"><div class="metric-val">3</div><div class="metric-label">ML Models</div></div>
+    <div class="metric-card"><div class="metric-val">CI/CD</div><div class="metric-label">Automated Deploy</div></div>
+  </div>
+
+  <div class="two-col">
+    <div class="info-card">
+      <h3>📦 Core Tech Stack</h3>
+      <ul>
+        <li><strong>Orchestration:</strong> Apache Airflow (DAG scheduling)</li>
+        <li><strong>ML Framework:</strong> Scikit-learn, XGBoost, LightGBM</li>
+        <li><strong>Experiment Tracking:</strong> MLflow + DVC</li>
+        <li><strong>Serving:</strong> FastAPI + Pydantic validation</li>
+        <li><strong>Containerization:</strong> Docker + Docker Compose</li>
+        <li><strong>Infrastructure:</strong> Terraform (IaC)</li>
+        <li><strong>Cloud:</strong> AWS (ECS, S3, RDS, ECR)</li>
+        <li><strong>Monitoring:</strong> Evidently AI + Prometheus + Grafana</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>🎯 Target Features (ML Inputs)</h3>
+      <ul>
+        <li>Departure hour, day of week, month, season</li>
+        <li>Origin & destination airport codes (encoded)</li>
+        <li>Airline carrier code</li>
+        <li>Scheduled flight duration</li>
+        <li>Historical delay rate (origin airport, last 30d)</li>
+        <li>Weather conditions at origin (temperature, wind, precip)</li>
+        <li>Aircraft tail number & age (proxy for reliability)</li>
+        <li>Connecting flight buffer time</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════ ETL ════════════════ -->
+<div id="etl" class="section">
+  <div class="section-header">
+    <h2>🔄 ETL Pipeline</h2>
+    <p>Automated data pipeline orchestrated by Apache Airflow. Extracts from BTS/OpenSky → validates → transforms → loads into Postgres & S3.</p>
+  </div>
+
+  <div class="pipeline">
+    <div class="pipeline-step">
+      <div class="step-num">01</div>
+      <div class="step-title">Extract</div>
+      <div class="step-detail">BTS API + CSV bulk download. Raw JSON/CSV landing zone on S3.</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-num">02</div>
+      <div class="step-title">Validate</div>
+      <div class="step-detail">Pydantic schema checks. Great Expectations data quality suite.</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-num">03</div>
+      <div class="step-title">Clean</div>
+      <div class="step-detail">Handle nulls, outliers, duplicate flights. Standardize formats.</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-num">04</div>
+      <div class="step-title">Transform</div>
+      <div class="step-detail">Feature engineering. Label encoding. Join with weather data.</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-num">05</div>
+      <div class="step-title">Load</div>
+      <div class="step-detail">Write to Postgres (analytics) + Parquet on S3 (training).</div>
+    </div>
+    <div class="pipeline-step">
+      <div class="step-num">06</div>
+      <div class="step-title">Version</div>
+      <div class="step-detail">DVC tracks dataset versions. Metadata logged to MLflow.</div>
+    </div>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; etl/extract.py
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># etl/extract.py — Data extraction from BTS Aviation API</span>
+<span class="kw">import</span> requests
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">from</span> pathlib <span class="kw">import</span> Path
+<span class="kw">from</span> datetime <span class="kw">import</span> datetime, timedelta
+<span class="kw">import</span> boto3
+<span class="kw">from</span> loguru <span class="kw">import</span> logger
+
+BTS_BASE_URL = <span class="str">"https://api.bts.gov/aviation/v1/flights"</span>
+S3_RAW_BUCKET = <span class="str">"flight-delay-raw-data"</span>
+
+<span class="kw">class</span> <span class="cls">FlightDataExtractor</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, api_key: str, s3_client=None):
+        self.api_key = api_key
+        self.s3 = s3_client <span class="kw">or</span> boto3.client(<span class="str">"s3"</span>)
+
+    <span class="kw">def</span> <span class="fn">extract_date_range</span>(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        airline: str = <span class="str">None</span>
+    ) -> pd.DataFrame:
+        <span class="str">"""Extract flight records for a date range."""</span>
+        all_flights = []
+        current = start_date
+
+        <span class="kw">while</span> current <= end_date:
+            logger.info(<span class="str">f"Extracting flights for {current.date()}"</span>)
+            flights = self.<span class="fn">_fetch_day</span>(current, airline)
+            all_flights.extend(flights)
+            current += timedelta(days=<span class="num">1</span>)
+
+        df = pd.DataFrame(all_flights)
+        logger.info(<span class="str">f"Extracted {len(df):,} flight records"</span>)
+        <span class="kw">return</span> df
+
+    <span class="kw">def</span> <span class="fn">_fetch_day</span>(self, date: datetime, airline: str) -> list:
+        params = {
+            <span class="str">"date"</span>: date.strftime(<span class="str">"%Y-%m-%d"</span>),
+            <span class="str">"api_key"</span>: self.api_key,
+            <span class="str">"format"</span>: <span class="str">"json"</span>,
+        }
+        <span class="kw">if</span> airline:
+            params[<span class="str">"carrier"</span>] = airline
+
+        resp = requests.<span class="fn">get</span>(BTS_BASE_URL, params=params, timeout=<span class="num">30</span>)
+        resp.<span class="fn">raise_for_status</span>()
+        <span class="kw">return</span> resp.<span class="fn">json</span>().get(<span class="str">"data"</span>, [])
+
+    <span class="kw">def</span> <span class="fn">save_to_s3</span>(self, df: pd.DataFrame, partition_date: str) -> str:
+        <span class="str">"""Save raw extract as parquet to S3 with date partitioning."""</span>
+        key = <span class="str">f"raw/flights/year={partition_date[:4]}/month={partition_date[5:7]}/flights.parquet"</span>
+        buffer = df.<span class="fn">to_parquet</span>(index=<span class="str">False</span>)
+        self.s3.<span class="fn">put_object</span>(
+            Bucket=S3_RAW_BUCKET,
+            Key=key,
+            Body=buffer,
+            ContentType=<span class="str">"application/octet-stream"</span>
+        )
+        logger.info(<span class="str">f"Saved {len(df):,} rows → s3://{S3_RAW_BUCKET}/{key}"</span>)
+        <span class="kw">return</span> <span class="str">f"s3://{S3_RAW_BUCKET}/{key}"</span></pre>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; etl/transform.py
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># etl/transform.py — Feature engineering pipeline</span>
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">from</span> sklearn.preprocessing <span class="kw">import</span> LabelEncoder
+<span class="kw">from</span> typing <span class="kw">import</span> Tuple
+
+DELAY_THRESHOLD_MINUTES = <span class="num">15</span>  <span class="cm"># FAA standard: 15+ min = delayed</span>
+
+<span class="kw">class</span> <span class="cls">FlightFeatureEngineer</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self):
+        self.encoders = {}
+
+    <span class="kw">def</span> <span class="fn">transform</span>(self, df: pd.DataFrame) -> pd.DataFrame:
+        df = df.<span class="fn">copy</span>()
+        df = self.<span class="fn">_parse_datetimes</span>(df)
+        df = self.<span class="fn">_engineer_time_features</span>(df)
+        df = self.<span class="fn">_engineer_route_features</span>(df)
+        df = self.<span class="fn">_create_target</span>(df)
+        df = self.<span class="fn">_encode_categoricals</span>(df)
+        df = self.<span class="fn">_handle_missing</span>(df)
+        <span class="kw">return</span> df
+
+    <span class="kw">def</span> <span class="fn">_parse_datetimes</span>(self, df):
+        df[<span class="str">"sched_dep_dt"</span>] = pd.<span class="fn">to_datetime</span>(
+            df[<span class="str">"FL_DATE"</span>].astype(str) + <span class="str">" "</span> +
+            df[<span class="str">"CRS_DEP_TIME"</span>].astype(str).<span class="fn">str</span>.<span class="fn">zfill</span>(<span class="num">4</span>),
+            format=<span class="str">"%Y-%m-%d %H%M"</span>, errors=<span class="str">"coerce"</span>
+        )
+        <span class="kw">return</span> df
+
+    <span class="kw">def</span> <span class="fn">_engineer_time_features</span>(self, df):
+        df[<span class="str">"dep_hour"</span>]    = df[<span class="str">"sched_dep_dt"</span>].dt.hour
+        df[<span class="str">"dep_dayofweek"</span>] = df[<span class="str">"sched_dep_dt"</span>].dt.dayofweek
+        df[<span class="str">"dep_month"</span>]   = df[<span class="str">"sched_dep_dt"</span>].dt.month
+        df[<span class="str">"dep_quarter"</span>] = df[<span class="str">"sched_dep_dt"</span>].dt.quarter
+        df[<span class="str">"is_weekend"</span>]  = (df[<span class="str">"dep_dayofweek"</span>] >= <span class="num">5</span>).astype(int)
+        df[<span class="str">"is_peak_hour"</span>] = df[<span class="str">"dep_hour"</span>].between(<span class="num">7</span>, <span class="num">9</span>) | df[<span class="str">"dep_hour"</span>].between(<span class="num">17</span>, <span class="num">20</span>)
+        df[<span class="str">"is_peak_hour"</span>] = df[<span class="str">"is_peak_hour"</span>].astype(int)
+        <span class="kw">return</span> df
+
+    <span class="kw">def</span> <span class="fn">_engineer_route_features</span>(self, df):
+        <span class="cm"># Historical delay rate per origin airport (rolling 30-day avg)</span>
+        delay_rates = (
+            df.<span class="fn">groupby</span>(<span class="str">"ORIGIN"</span>)[<span class="str">"ARR_DELAY"</span>]
+            .<span class="fn">apply</span>(<span class="kw">lambda</span> x: (x > DELAY_THRESHOLD_MINUTES).<span class="fn">mean</span>())
+            .<span class="fn">rename</span>(<span class="str">"origin_delay_rate"</span>)
+        )
+        df = df.<span class="fn">merge</span>(delay_rates, on=<span class="str">"ORIGIN"</span>, how=<span class="str">"left"</span>)
+        df[<span class="str">"route"</span>] = df[<span class="str">"ORIGIN"</span>] + <span class="str">"-"</span> + df[<span class="str">"DEST"</span>]
+        <span class="kw">return</span> df
+
+    <span class="kw">def</span> <span class="fn">_create_target</span>(self, df):
+        <span class="cm"># Binary: 1 = delayed ≥15 min, 0 = on-time</span>
+        df[<span class="str">"is_delayed"</span>] = (df[<span class="str">"ARR_DELAY"</span>] >= DELAY_THRESHOLD_MINUTES).astype(int)
+        <span class="kw">return</span> df
+
+    <span class="kw">def</span> <span class="fn">_encode_categoricals</span>(self, df):
+        cat_cols = [<span class="str">"CARRIER"</span>, <span class="str">"ORIGIN"</span>, <span class="str">"DEST"</span>]
+        <span class="kw">for</span> col <span class="kw">in</span> cat_cols:
+            le = LabelEncoder()
+            df[<span class="str">f"{col}_enc"</span>] = le.<span class="fn">fit_transform</span>(df[col].<span class="fn">fillna</span>(<span class="str">"UNKNOWN"</span>))
+            self.encoders[col] = le
+        <span class="kw">return</span> df
+
+    <span class="kw">def</span> <span class="fn">_handle_missing</span>(self, df):
+        numeric_cols = df.<span class="fn">select_dtypes</span>(include=np.number).columns
+        df[numeric_cols] = df[numeric_cols].<span class="fn">fillna</span>(df[numeric_cols].<span class="fn">median</span>())
+        <span class="kw">return</span> df</pre>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; dags/flight_etl_dag.py — Airflow DAG
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="kw">from</span> airflow <span class="kw">import</span> DAG
+<span class="kw">from</span> airflow.operators.python <span class="kw">import</span> PythonOperator
+<span class="kw">from</span> airflow.operators.bash <span class="kw">import</span> BashOperator
+<span class="kw">from</span> datetime <span class="kw">import</span> datetime, timedelta
+
+<span class="kw">default_args</span> = {
+    <span class="str">"owner"</span>: <span class="str">"mlteam"</span>,
+    <span class="str">"retries"</span>: <span class="num">2</span>,
+    <span class="str">"retry_delay"</span>: timedelta(minutes=<span class="num">5</span>),
+    <span class="str">"email_on_failure"</span>: <span class="str">True</span>,
+}
+
+<span class="kw">with</span> DAG(
+    dag_id=<span class="str">"flight_delay_etl"</span>,
+    default_args=default_args,
+    schedule_interval=<span class="str">"0 6 * * *"</span>,  <span class="cm"># Daily at 6am UTC</span>
+    start_date=datetime(<span class="num">2024</span>, <span class="num">1</span>, <span class="num">1</span>),
+    catchup=<span class="str">False</span>,
+    tags=[<span class="str">"etl"</span>, <span class="str">"flights"</span>],
+) <span class="kw">as</span> dag:
+
+    extract = PythonOperator(
+        task_id=<span class="str">"extract_bts_data"</span>,
+        python_callable=<span class="fn">run_extraction</span>,
+        op_kwargs={<span class="str">"lookback_days"</span>: <span class="num">1</span>},
+    )
+
+    validate = PythonOperator(
+        task_id=<span class="str">"validate_with_great_expectations"</span>,
+        python_callable=<span class="fn">run_data_validation</span>,
+    )
+
+    transform = PythonOperator(
+        task_id=<span class="str">"transform_and_engineer_features"</span>,
+        python_callable=<span class="fn">run_transformation</span>,
+    )
+
+    load = PythonOperator(
+        task_id=<span class="str">"load_to_postgres_and_s3"</span>,
+        python_callable=<span class="fn">run_load</span>,
+    )
+
+    trigger_training = BashOperator(
+        task_id=<span class="str">"trigger_model_training"</span>,
+        bash_command=<span class="str">"python -m ml.train --auto-promote"</span>,
+    )
+
+    extract >> validate >> transform >> load >> trigger_training</pre>
+  </div>
+</div>
+
+<!-- ════════════════ ML ════════════════ -->
+<div id="ml" class="section">
+  <div class="section-header">
+    <h2>🧠 ML Modeling</h2>
+    <p>Multi-model experiment framework. Train, compare, and select the best model using MLflow. XGBoost typically wins; ensemble optional.</p>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; ml/train.py — Full training pipeline
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># ml/train.py — Multi-model training with MLflow tracking</span>
+<span class="kw">import</span> mlflow
+<span class="kw">import</span> mlflow.sklearn
+<span class="kw">import</span> xgboost <span class="kw">as</span> xgb
+<span class="kw">import</span> lightgbm <span class="kw">as</span> lgb
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">from</span> sklearn.model_selection <span class="kw">import</span> StratifiedKFold, cross_val_score
+<span class="kw">from</span> sklearn.metrics <span class="kw">import</span> roc_auc_score, f1_score, classification_report
+<span class="kw">from</span> sklearn.linear_model <span class="kw">import</span> LogisticRegression
+<span class="kw">from</span> hyperopt <span class="kw">import</span> fmin, tpe, hp, STATUS_OK, Trials
+<span class="kw">from</span> config <span class="kw">import</span> ModelConfig, FEATURE_COLS, TARGET_COL
+
+EXPERIMENT_NAME = <span class="str">"flight-delay-prediction"</span>
+
+<span class="kw">class</span> <span class="cls">ModelTrainer</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, config: ModelConfig):
+        self.config = config
+        mlflow.<span class="fn">set_experiment</span>(EXPERIMENT_NAME)
+
+    <span class="kw">def</span> <span class="fn">train_all_models</span>(self, df: pd.DataFrame) -> dict:
+        X = df[FEATURE_COLS]
+        y = df[TARGET_COL]
+
+        results = {}
+        <span class="kw">for</span> name, model <span class="kw">in</span> self.<span class="fn">_get_model_candidates</span>():
+            <span class="kw">with</span> mlflow.<span class="fn">start_run</span>(run_name=name):
+                metrics = self.<span class="fn">_train_and_evaluate</span>(model, X, y, name)
+                results[name] = metrics
+                mlflow.sklearn.<span class="fn">log_model</span>(model, artifact_path=<span class="str">"model"</span>)
+
+        best_model_name = <span class="fn">max</span>(results, key=<span class="kw">lambda</span> k: results[k][<span class="str">"val_auc"</span>])
+        <span class="kw">return</span> results, best_model_name
+
+    <span class="kw">def</span> <span class="fn">_get_model_candidates</span>(self):
+        <span class="kw">return</span> [
+            (<span class="str">"logistic_baseline"</span>, LogisticRegression(
+                max_iter=<span class="num">1000</span>, class_weight=<span class="str">"balanced"</span>, C=<span class="num">0.1</span>
+            )),
+            (<span class="str">"xgboost"</span>, xgb.<span class="fn">XGBClassifier</span>(
+                n_estimators=<span class="num">500</span>, max_depth=<span class="num">6</span>,
+                learning_rate=<span class="num">0.05</span>, subsample=<span class="num">0.8</span>,
+                colsample_bytree=<span class="num">0.8</span>, scale_pos_weight=<span class="num">2.5</span>,
+                eval_metric=<span class="str">"auc"</span>, use_label_encoder=<span class="str">False</span>
+            )),
+            (<span class="str">"lightgbm"</span>, lgb.<span class="fn">LGBMClassifier</span>(
+                n_estimators=<span class="num">500</span>, num_leaves=<span class="num">63</span>,
+                learning_rate=<span class="num">0.05</span>, class_weight=<span class="str">"balanced"</span>,
+                min_child_samples=<span class="num">20</span>, subsample=<span class="num">0.8</span>
+            )),
+        ]
+
+    <span class="kw">def</span> <span class="fn">_train_and_evaluate</span>(self, model, X, y, name: str) -> dict:
+        cv = StratifiedKFold(n_splits=<span class="num">5</span>, shuffle=<span class="str">True</span>, random_state=<span class="num">42</span>)
+        auc_scores = cross_val_score(model, X, y, cv=cv, scoring=<span class="str">"roc_auc"</span>, n_jobs=-<span class="num">1</span>)
+
+        model.<span class="fn">fit</span>(X, y)
+        y_pred = model.<span class="fn">predict</span>(X)
+        y_proba = model.<span class="fn">predict_proba</span>(X)[:, <span class="num">1</span>]
+
+        metrics = {
+            <span class="str">"val_auc"</span>: auc_scores.<span class="fn">mean</span>(),
+            <span class="str">"val_auc_std"</span>: auc_scores.<span class="fn">std</span>(),
+            <span class="str">"train_auc"</span>: <span class="fn">roc_auc_score</span>(y, y_proba),
+            <span class="str">"f1"</span>: <span class="fn">f1_score</span>(y, y_pred),
+        }
+
+        mlflow.<span class="fn">log_params</span>(model.<span class="fn">get_params</span>() <span class="kw">if</span> <span class="fn">hasattr</span>(model, <span class="str">"get_params"</span>) <span class="kw">else</span> {})
+        mlflow.<span class="fn">log_metrics</span>(metrics)
+        <span class="kw">return</span> metrics
+
+
+<span class="kw">def</span> <span class="fn">tune_xgboost</span>(X_train, y_train) -> dict:
+    <span class="str">"""Hyperopt Bayesian search for XGBoost hyperparameters."""</span>
+    space = {
+        <span class="str">"max_depth"</span>: hp.<span class="fn">choice</span>(<span class="str">"max_depth"</span>, [<span class="num">3</span>, <span class="num">4</span>, <span class="num">5</span>, <span class="num">6</span>, <span class="num">7</span>, <span class="num">8</span>]),
+        <span class="str">"learning_rate"</span>: hp.<span class="fn">loguniform</span>(<span class="str">"learning_rate"</span>, -<span class="num">5</span>, <span class="num">0</span>),
+        <span class="str">"n_estimators"</span>: hp.<span class="fn">quniform</span>(<span class="str">"n_estimators"</span>, <span class="num">100</span>, <span class="num">800</span>, <span class="num">50</span>),
+        <span class="str">"subsample"</span>: hp.<span class="fn">uniform</span>(<span class="str">"subsample"</span>, <span class="num">0.6</span>, <span class="num">1.0</span>),
+        <span class="str">"colsample_bytree"</span>: hp.<span class="fn">uniform</span>(<span class="str">"colsample_bytree"</span>, <span class="num">0.6</span>, <span class="num">1.0</span>),
+    }
+
+    <span class="kw">def</span> <span class="fn">objective</span>(params):
+        model = xgb.<span class="fn">XGBClassifier</span>(use_label_encoder=<span class="str">False</span>, **params)
+        auc = cross_val_score(model, X_train, y_train,
+                              cv=<span class="num">3</span>, scoring=<span class="str">"roc_auc"</span>).<span class="fn">mean</span>()
+        <span class="kw">return</span> {<span class="str">"loss"</span>: -auc, <span class="str">"status"</span>: STATUS_OK}
+
+    best = <span class="fn">fmin</span>(<span class="fn">objective</span>, space, algo=tpe.<span class="fn">suggest</span>, max_evals=<span class="num">50</span>,
+               trials=Trials(), rstate=np.random.<span class="fn">default_rng</span>(<span class="num">42</span>))
+    <span class="kw">return</span> best</pre>
+  </div>
+
+  <div class="two-col">
+    <div class="info-card">
+      <h3>📐 Feature Columns Used</h3>
+      <ul>
+        <li>dep_hour, dep_dayofweek, dep_month, dep_quarter</li>
+        <li>is_weekend, is_peak_hour</li>
+        <li>CARRIER_enc, ORIGIN_enc, DEST_enc</li>
+        <li>CRS_ELAPSED_TIME (scheduled duration)</li>
+        <li>DISTANCE (route distance in miles)</li>
+        <li>origin_delay_rate (rolling 30d)</li>
+        <li>weather_temp, weather_wind_speed</li>
+        <li>weather_precip_mm</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>📊 Expected Model Performance</h3>
+      <ul>
+        <li><strong>Logistic Regression:</strong> AUC ~0.72 (baseline)</li>
+        <li><strong>LightGBM:</strong> AUC ~0.82–0.84</li>
+        <li><strong>XGBoost (tuned):</strong> AUC ~0.84–0.87</li>
+        <li><strong>Precision @ 0.5:</strong> ~0.78</li>
+        <li><strong>Recall @ 0.5:</strong> ~0.72</li>
+        <li><strong>F1 Score:</strong> ~0.75</li>
+        <li><strong>Key Feature:</strong> origin_delay_rate (SHAP top-1)</li>
+        <li><strong>Class imbalance:</strong> ~80/20, use scale_pos_weight</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════ MLOPS ════════════════ -->
+<div id="mlops" class="section">
+  <div class="section-header">
+    <h2>⚙️ MLOps & Experiment Tracking</h2>
+    <p>MLflow for experiment management and model registry. DVC for dataset versioning. Automated model promotion pipeline.</p>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; mlops/model_registry.py
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># mlops/model_registry.py — Automated model promotion with MLflow</span>
+<span class="kw">import</span> mlflow
+<span class="kw">from</span> mlflow.tracking <span class="kw">import</span> MlflowClient
+<span class="kw">from</span> dataclasses <span class="kw">import</span> dataclass
+<span class="kw">from</span> loguru <span class="kw">import</span> logger
+
+MODEL_NAME = <span class="str">"flight-delay-classifier"</span>
+PROMOTION_AUC_THRESHOLD = <span class="num">0.80</span>
+
+<span class="dec">@dataclass</span>
+<span class="kw">class</span> <span class="cls">ModelVersion</span>:
+    run_id: str
+    version: str
+    stage: str
+    auc: float
+    f1: float
+
+<span class="kw">class</span> <span class="cls">ModelRegistry</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, tracking_uri: str):
+        mlflow.<span class="fn">set_tracking_uri</span>(tracking_uri)
+        self.client = <span class="fn">MlflowClient</span>()
+
+    <span class="kw">def</span> <span class="fn">register_and_evaluate</span>(self, run_id: str) -> ModelVersion:
+        <span class="str">"""Register a run's model and decide if it should be promoted."""</span>
+        mv = mlflow.<span class="fn">register_model</span>(
+            model_uri=<span class="str">f"runs:/{run_id}/model"</span>,
+            name=MODEL_NAME
+        )
+        run = self.client.<span class="fn">get_run</span>(run_id)
+        auc = run.data.metrics[<span class="str">"val_auc"</span>]
+        f1  = run.data.metrics[<span class="str">"f1"</span>]
+
+        version = <span class="fn">ModelVersion</span>(
+            run_id=run_id, version=mv.version,
+            stage=<span class="str">"Staging"</span>, auc=auc, f1=f1
+        )
+        logger.info(<span class="str">f"Registered model v{mv.version} — AUC={auc:.4f}"</span>)
+        <span class="kw">return</span> version
+
+    <span class="kw">def</span> <span class="fn">promote_if_better</span>(self, candidate: ModelVersion) -> bool:
+        <span class="str">"""Promote to Production if candidate beats current production model."""</span>
+        prod_models = self.client.<span class="fn">get_latest_versions</span>(
+            MODEL_NAME, stages=[<span class="str">"Production"</span>]
+        )
+
+        <span class="kw">if not</span> prod_models:
+            <span class="cm"># No production model yet — promote if above threshold</span>
+            <span class="kw">if</span> candidate.auc >= PROMOTION_AUC_THRESHOLD:
+                self.<span class="fn">_transition_to_production</span>(candidate.version)
+                <span class="kw">return</span> <span class="str">True</span>
+            <span class="kw">return</span> <span class="str">False</span>
+
+        prod_run = self.client.<span class="fn">get_run</span>(prod_models[<span class="num">0</span>].run_id)
+        prod_auc = prod_run.data.metrics[<span class="str">"val_auc"</span>]
+
+        <span class="kw">if</span> candidate.auc > prod_auc + <span class="num">0.005</span>:  <span class="cm"># Require meaningful improvement</span>
+            self.<span class="fn">_archive_old_production</span>(prod_models[<span class="num">0</span>].version)
+            self.<span class="fn">_transition_to_production</span>(candidate.version)
+            logger.info(<span class="str">f"✅ Promoted v{candidate.version} ({candidate.auc:.4f} > {prod_auc:.4f})"</span>)
+            <span class="kw">return</span> <span class="str">True</span>
+
+        logger.info(<span class="str">f"⏭ No promotion — candidate AUC {candidate.auc:.4f} ≤ prod {prod_auc:.4f}"</span>)
+        <span class="kw">return</span> <span class="str">False</span>
+
+    <span class="kw">def</span> <span class="fn">_transition_to_production</span>(self, version: str):
+        self.client.<span class="fn">transition_model_version_stage</span>(
+            name=MODEL_NAME, version=version, stage=<span class="str">"Production"</span>
+        )
+
+    <span class="kw">def</span> <span class="fn">_archive_old_production</span>(self, version: str):
+        self.client.<span class="fn">transition_model_version_stage</span>(
+            name=MODEL_NAME, version=version, stage=<span class="str">"Archived"</span>
+        )</pre>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; dvc.yaml — Data versioning pipeline
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># dvc.yaml — Pipeline stages tracked by DVC</span>
+stages:
+  extract:
+    cmd: python -m etl.extract --date ${item.date}
+    params:
+      - params.yaml:
+          - extract.lookback_days
+    outs:
+      - data/raw/flights.parquet:
+          cache: true
+
+  transform:
+    cmd: python -m etl.transform
+    deps:
+      - data/raw/flights.parquet
+      - etl/transform.py
+    outs:
+      - data/processed/features.parquet:
+          cache: true
+
+  train:
+    cmd: python -m ml.train
+    deps:
+      - data/processed/features.parquet
+      - ml/train.py
+      - ml/config.py
+    params:
+      - params.yaml:
+          - model.n_estimators
+          - model.max_depth
+          - model.learning_rate
+    metrics:
+      - metrics/scores.json:
+          cache: false
+    outs:
+      - models/best_model.pkl:
+          cache: true</pre>
+  </div>
+
+  <div class="three-col">
+    <div class="info-card">
+      <h3>📝 MLflow Tracking</h3>
+      <ul>
+        <li>Auto-log all sklearn/XGBoost params</li>
+        <li>Artifact storage: S3 or local FS</li>
+        <li>Model registry with staging/production stages</li>
+        <li>Run comparison UI on :5000</li>
+        <li>Custom tags: dataset_version, run_type</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>📦 DVC Data Versioning</h3>
+      <ul>
+        <li>Track large datasets with Git-like versioning</li>
+        <li>Remote storage: S3 bucket</li>
+        <li>dvc repro to rerun stale stages</li>
+        <li>dvc push/pull for team collaboration</li>
+        <li>params.yaml for experiment config</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>🔁 Retraining Triggers</h3>
+      <ul>
+        <li>Scheduled: weekly full retrain</li>
+        <li>Data drift detected (Evidently threshold)</li>
+        <li>PSI > 0.2 on top features</li>
+        <li>Model accuracy drop > 3% vs baseline</li>
+        <li>Manual trigger via Airflow UI</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════ API ════════════════ -->
+<div id="api" class="section">
+  <div class="section-header">
+    <h2>🚀 API & Cloud Deployment</h2>
+    <p>FastAPI inference endpoint, Dockerized, deployed to AWS ECS Fargate or GCP Cloud Run with auto-scaling.</p>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; api/main.py — FastAPI inference server
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># api/main.py — Production inference API with health + batch endpoints</span>
+<span class="kw">from</span> fastapi <span class="kw">import</span> FastAPI, HTTPException, BackgroundTasks
+<span class="kw">from</span> pydantic <span class="kw">import</span> BaseModel, Field, validator
+<span class="kw">from</span> typing <span class="kw">import</span> List, Optional
+<span class="kw">import</span> mlflow.sklearn
+<span class="kw">import</span> numpy <span class="kw">as</span> np
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">from</span> prometheus_client <span class="kw">import</span> Counter, Histogram, generate_latest
+<span class="kw">from</span> starlette.responses <span class="kw">import</span> Response
+<span class="kw">import</span> time, os
+
+app = <span class="fn">FastAPI</span>(
+    title=<span class="str">"Flight Delay Prediction API"</span>,
+    version=<span class="str">"1.0.0"</span>,
+    description=<span class="str">"Predicts probability of flight delay ≥15 minutes"</span>
+)
+
+<span class="cm"># ── Prometheus metrics ──</span>
+PREDICT_COUNT = <span class="fn">Counter</span>(<span class="str">"predictions_total"</span>, <span class="str">"Total predictions"</span>, [<span class="str">"model_version"</span>])
+PREDICT_LATENCY = <span class="fn">Histogram</span>(<span class="str">"prediction_latency_seconds"</span>, <span class="str">"Prediction latency"</span>)
+DRIFT_ALERTS = <span class="fn">Counter</span>(<span class="str">"drift_alerts_total"</span>, <span class="str">"Data drift alerts fired"</span>)
+
+<span class="cm"># ── Request/Response schemas ──</span>
+<span class="kw">class</span> <span class="cls">FlightInput</span>(BaseModel):
+    dep_hour: int = <span class="fn">Field</span>(..., ge=<span class="num">0</span>, le=<span class="num">23</span>)
+    dep_dayofweek: int = <span class="fn">Field</span>(..., ge=<span class="num">0</span>, le=<span class="num">6</span>)
+    dep_month: int = <span class="fn">Field</span>(..., ge=<span class="num">1</span>, le=<span class="num">12</span>)
+    carrier_enc: int
+    origin_enc: int
+    dest_enc: int
+    crs_elapsed_time: float = <span class="fn">Field</span>(..., gt=<span class="num">0</span>)
+    distance: float = <span class="fn">Field</span>(..., gt=<span class="num">0</span>)
+    origin_delay_rate: float = <span class="fn">Field</span>(..., ge=<span class="num">0.0</span>, le=<span class="num">1.0</span>)
+    is_weekend: int = <span class="fn">Field</span>(..., ge=<span class="num">0</span>, le=<span class="num">1</span>)
+    is_peak_hour: int = <span class="fn">Field</span>(..., ge=<span class="num">0</span>, le=<span class="num">1</span>)
+
+<span class="kw">class</span> <span class="cls">PredictionResponse</span>(BaseModel):
+    delay_probability: float
+    is_delayed: bool
+    confidence: str
+    model_version: str
+
+<span class="cm"># ── Model loading ──</span>
+<span class="kw">def</span> <span class="fn">load_production_model</span>():
+    uri = <span class="str">f"models:/flight-delay-classifier/Production"</span>
+    <span class="kw">return</span> mlflow.sklearn.<span class="fn">load_model</span>(uri)
+
+model = <span class="fn">load_production_model</span>()
+MODEL_VERSION = os.<span class="fn">getenv</span>(<span class="str">"MODEL_VERSION"</span>, <span class="str">"unknown"</span>)
+
+<span class="dec">@app.get</span>(<span class="str">"/health"</span>)
+<span class="kw">async def</span> <span class="fn">health_check</span>():
+    <span class="kw">return</span> {<span class="str">"status"</span>: <span class="str">"healthy"</span>, <span class="str">"model_version"</span>: MODEL_VERSION}
+
+<span class="dec">@app.post</span>(<span class="str">"/predict"</span>, response_model=PredictionResponse)
+<span class="kw">async def</span> <span class="fn">predict</span>(flight: FlightInput):
+    start = time.<span class="fn">time</span>()
+    <span class="kw">try</span>:
+        X = pd.<span class="fn">DataFrame</span>([flight.<span class="fn">dict</span>()])
+        prob = model.<span class="fn">predict_proba</span>(X)[<span class="num">0</span>, <span class="num">1</span>]
+        PREDICT_COUNT.<span class="fn">labels</span>(model_version=MODEL_VERSION).<span class="fn">inc</span>()
+
+        confidence = <span class="str">"HIGH"</span> <span class="kw">if</span> abs(prob - <span class="num">0.5</span>) > <span class="num">0.25</span> <span class="kw">else</span> <span class="str">"MEDIUM"</span> <span class="kw">if</span> abs(prob - <span class="num">0.5</span>) > <span class="num">0.1</span> <span class="kw">else</span> <span class="str">"LOW"</span>
+        <span class="kw">return</span> <span class="fn">PredictionResponse</span>(
+            delay_probability=<span class="fn">round</span>(float(prob), <span class="num">4</span>),
+            is_delayed=bool(prob >= <span class="num">0.5</span>),
+            confidence=confidence,
+            model_version=MODEL_VERSION
+        )
+    <span class="kw">except</span> Exception <span class="kw">as</span> e:
+        <span class="kw">raise</span> <span class="fn">HTTPException</span>(status_code=<span class="num">500</span>, detail=str(e))
+    <span class="kw">finally</span>:
+        PREDICT_LATENCY.<span class="fn">observe</span>(time.<span class="fn">time</span>() - start)
+
+<span class="dec">@app.post</span>(<span class="str">"/predict/batch"</span>)
+<span class="kw">async def</span> <span class="fn">predict_batch</span>(flights: List[FlightInput]):
+    <span class="kw">if</span> <span class="fn">len</span>(flights) > <span class="num">1000</span>:
+        <span class="kw">raise</span> <span class="fn">HTTPException</span>(<span class="num">400</span>, <span class="str">"Batch size limit: 1000 flights"</span>)
+    X = pd.<span class="fn">DataFrame</span>([f.<span class="fn">dict</span>() <span class="kw">for</span> f <span class="kw">in</span> flights])
+    probs = model.<span class="fn">predict_proba</span>(X)[:, <span class="num">1</span>]
+    <span class="kw">return</span> {<span class="str">"predictions"</span>: probs.<span class="fn">tolist</span>(), <span class="str">"count"</span>: <span class="fn">len</span>(flights)}
+
+<span class="dec">@app.get</span>(<span class="str">"/metrics"</span>)
+<span class="kw">def</span> <span class="fn">metrics</span>():
+    <span class="kw">return</span> <span class="fn">Response</span>(<span class="fn">generate_latest</span>(), media_type=<span class="str">"text/plain"</span>)</pre>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; Dockerfile
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># Multi-stage Docker build for production FastAPI + ML model</span>
+FROM python:<span class="num">3.11</span>-slim <span class="kw">AS</span> builder
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir --user -r requirements.txt
+
+<span class="cm">## ── Production stage ──</span>
+FROM python:<span class="num">3.11</span>-slim
+
+WORKDIR /app
+COPY --from=builder /root/.local /root/.local
+COPY . .
+
+<span class="cm"># Create non-root user for security</span>
+RUN useradd -m appuser &amp;&amp; chown -R appuser:appuser /app
+USER appuser
+
+ENV PATH=/root/.local/bin:$PATH
+ENV PYTHONUNBUFFERED=<span class="num">1</span>
+ENV MLFLOW_TRACKING_URI=<span class="str">${MLFLOW_TRACKING_URI}</span>
+ENV MODEL_VERSION=<span class="str">${MODEL_VERSION}</span>
+
+EXPOSE <span class="num">8000</span>
+
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
+  CMD curl -f http://localhost:<span class="num">8000</span>/health || exit <span class="num">1</span>
+
+CMD [<span class="str">"uvicorn"</span>, <span class="str">"api.main:app"</span>, <span class="str">"--host"</span>, <span class="str">"0.0.0.0"</span>, <span class="str">"--port"</span>, <span class="str">"8000"</span>, <span class="str">"--workers"</span>, <span class="str">"2"</span>]</pre>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; terraform/main.tf — AWS ECS Fargate
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># terraform/main.tf — ECS Fargate inference service</span>
+resource <span class="str">"aws_ecs_cluster"</span> <span class="str">"ml_cluster"</span> {
+  name = <span class="str">"flight-delay-ml"</span>
+  setting { name = <span class="str">"containerInsights"</span>  value = <span class="str">"enabled"</span> }
+}
+
+resource <span class="str">"aws_ecs_task_definition"</span> <span class="str">"inference"</span> {
+  family                   = <span class="str">"flight-delay-inference"</span>
+  network_mode             = <span class="str">"awsvpc"</span>
+  requires_compatibilities = [<span class="str">"FARGATE"</span>]
+  cpu                      = <span class="str">"512"</span>
+  memory                   = <span class="str">"1024"</span>
+  execution_role_arn       = aws_iam_role.ecs_task_exec.arn
+
+  container_definitions = jsonencode([{
+    name      = <span class="str">"inference"</span>
+    image     = <span class="str">"${var.ecr_repo}:${var.image_tag}"</span>
+    essential = true
+    portMappings = [{ containerPort = <span class="num">8000</span>, protocol = <span class="str">"tcp"</span> }]
+    environment = [
+      { name = <span class="str">"MLFLOW_TRACKING_URI"</span>,   value = var.mlflow_uri },
+      { name = <span class="str">"MODEL_VERSION"</span>,          value = var.model_version },
+    ]
+    logConfiguration = {
+      logDriver = <span class="str">"awslogs"</span>
+      options = {
+        <span class="str">"awslogs-group"</span>  = <span class="str">"/ecs/flight-delay"</span>
+        <span class="str">"awslogs-region"</span> = var.aws_region
+        <span class="str">"awslogs-stream-prefix"</span> = <span class="str">"inference"</span>
+      }
+    }
+  }])
+}
+
+resource <span class="str">"aws_appautoscaling_policy"</span> <span class="str">"scale_out"</span> {
+  name               = <span class="str">"cpu-scale-out"</span>
+  policy_type        = <span class="str">"TargetTrackingScaling"</span>
+  resource_id        = aws_appautoscaling_target.ecs.resource_id
+  scalable_dimension = <span class="str">"ecs:service:DesiredCount"</span>
+  service_namespace  = <span class="str">"ecs"</span>
+
+  target_tracking_scaling_policy_configuration {
+    target_value = <span class="num">70.0</span>
+    predefined_metric_specification {
+      predefined_metric_type = <span class="str">"ECSServiceAverageCPUUtilization"</span>
+    }
+  }
+}</pre>
+  </div>
+</div>
+
+<!-- ════════════════ MONITORING ════════════════ -->
+<div id="monitoring" class="section">
+  <div class="section-header">
+    <h2>📊 Monitoring & MLOps Lifecycle</h2>
+    <p>Evidently AI for data/model drift. Prometheus metrics. Grafana dashboards. Automated retraining triggers.</p>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; monitoring/drift_detector.py
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre><span class="cm"># monitoring/drift_detector.py — Data & model drift with Evidently</span>
+<span class="kw">import</span> pandas <span class="kw">as</span> pd
+<span class="kw">from</span> evidently.report <span class="kw">import</span> Report
+<span class="kw">from</span> evidently.metric_preset <span class="kw">import</span> DataDriftPreset, ClassificationPreset
+<span class="kw">from</span> evidently.metrics <span class="kw">import</span> DatasetDriftMetric, DataDriftTable
+<span class="kw">from</span> typing <span class="kw">import</span> Dict, Optional
+<span class="kw">import</span> json, boto3
+<span class="kw">from</span> loguru <span class="kw">import</span> logger
+
+DRIFT_SHARE_THRESHOLD = <span class="num">0.3</span>   <span class="cm"># Trigger alert if > 30% features drifted</span>
+
+<span class="kw">class</span> <span class="cls">DriftMonitor</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, reference_data: pd.DataFrame):
+        self.reference = reference_data
+
+    <span class="kw">def</span> <span class="fn">check_data_drift</span>(
+        self,
+        current_data: pd.DataFrame,
+        report_path: str = <span class="str">"reports/drift_report.html"</span>
+    ) -> Dict:
+        report = <span class="fn">Report</span>(metrics=[
+            <span class="fn">DataDriftPreset</span>(),
+            <span class="fn">DatasetDriftMetric</span>(),
+            <span class="fn">DataDriftTable</span>(),
+        ])
+
+        report.<span class="fn">run</span>(
+            reference_data=self.reference,
+            current_data=current_data,
+        )
+        report.<span class="fn">save_html</span>(report_path)
+
+        result = report.<span class="fn">as_dict</span>()
+        drift_share = result[<span class="str">"metrics"</span>][<span class="num">1</span>][<span class="str">"result"</span>][<span class="str">"drift_share"</span>]
+        dataset_drifted = result[<span class="str">"metrics"</span>][<span class="num">1</span>][<span class="str">"result"</span>][<span class="str">"dataset_drift"</span>]
+
+        <span class="kw">if</span> drift_share > DRIFT_SHARE_THRESHOLD:
+            logger.warning(<span class="str">f"🚨 DRIFT ALERT: {drift_share:.1%} of features drifted"</span>)
+            self.<span class="fn">_trigger_retraining</span>()
+
+        <span class="kw">return</span> {
+            <span class="str">"drift_share"</span>: drift_share,
+            <span class="str">"dataset_drifted"</span>: dataset_drifted,
+            <span class="str">"report_path"</span>: report_path,
+            <span class="str">"should_retrain"</span>: drift_share > DRIFT_SHARE_THRESHOLD,
+        }
+
+    <span class="kw">def</span> <span class="fn">check_model_performance</span>(
+        self,
+        y_true: pd.Series,
+        y_pred: pd.Series,
+        y_proba: pd.Series
+    ) -> Dict:
+        report = <span class="fn">Report</span>(metrics=[<span class="fn">ClassificationPreset</span>()])
+        df = self.reference.<span class="fn">copy</span>()
+        df[<span class="str">"target"</span>] = y_true
+        df[<span class="str">"prediction"</span>] = y_pred
+
+        report.<span class="fn">run</span>(reference_data=None, current_data=df)
+        report.<span class="fn">save_html</span>(<span class="str">"reports/model_performance.html"</span>)
+        <span class="kw">return</span> report.<span class="fn">as_dict</span>()
+
+    <span class="kw">def</span> <span class="fn">_trigger_retraining</span>(self):
+        <span class="str">"""Send message to SQS to trigger Airflow retraining DAG."""</span>
+        sqs = boto3.<span class="fn">client</span>(<span class="str">"sqs"</span>)
+        sqs.<span class="fn">send_message</span>(
+            QueueUrl=<span class="str">"https://sqs.us-east-1.amazonaws.com/xxx/retrain-queue"</span>,
+            MessageBody=json.<span class="fn">dumps</span>({
+                <span class="str">"trigger"</span>: <span class="str">"drift_detected"</span>,
+                <span class="str">"timestamp"</span>: pd.Timestamp.<span class="fn">now</span>().<span class="fn">isoformat</span>()
+            })
+        )
+        logger.info(<span class="str">"Retraining trigger sent to SQS queue"</span>)</pre>
+  </div>
+
+  <div class="two-col">
+    <div class="info-card">
+      <h3>📈 Grafana Dashboard Panels</h3>
+      <ul>
+        <li>predictions_total (counter, by model_version)</li>
+        <li>prediction_latency_seconds (p50, p95, p99)</li>
+        <li>drift_alerts_total (alert on threshold breach)</li>
+        <li>Model AUC over time (logged to MLflow)</li>
+        <li>Feature distribution shift (PSI charts)</li>
+        <li>API error rate (5xx responses)</li>
+        <li>Container CPU & memory (ECS CloudWatch)</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>🚨 Alert Rules (PagerDuty / Slack)</h3>
+      <ul>
+        <li>Drift share > 30% → trigger retraining</li>
+        <li>Model AUC drops > 3% vs baseline → alert</li>
+        <li>API p99 latency > 500ms → scale up</li>
+        <li>Error rate > 1% over 5 min → page on-call</li>
+        <li>Health check fails → auto-restart task</li>
+        <li>Training pipeline fails → Slack notification</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; docker-compose.yml — Local dev stack
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre>version: <span class="str">"3.9"</span>
+services:
+
+  postgres:
+    image: postgres:<span class="num">15</span>
+    environment:
+      POSTGRES_DB: flights
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: <span class="str">${POSTGRES_PASSWORD}</span>
+    ports: [<span class="str">"5432:5432"</span>]
+    volumes: [postgres_data:/var/lib/postgresql/data]
+
+  mlflow:
+    image: python:<span class="num">3.11</span>-slim
+    command: mlflow server --host <span class="num">0.0</span>.<span class="num">0.0</span> --port <span class="num">5000</span> --backend-store-uri postgresql://...
+    ports: [<span class="str">"5000:5000"</span>]
+    depends_on: [postgres]
+
+  airflow:
+    image: apache/airflow:<span class="num">2.8.0</span>
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://...
+    ports: [<span class="str">"8080:8080"</span>]
+    volumes: [./dags:/opt/airflow/dags, ./etl:/opt/airflow/etl]
+
+  inference-api:
+    build: .
+    ports: [<span class="str">"8000:8000"</span>]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:<span class="num">5000</span>
+    depends_on: [mlflow]
+
+  prometheus:
+    image: prom/prometheus:<span class="str">latest</span>
+    ports: [<span class="str">"9090:9090"</span>]
+    volumes: [./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml]
+
+  grafana:
+    image: grafana/grafana:<span class="str">latest</span>
+    ports: [<span class="str">"3000:3000"</span>]
+    depends_on: [prometheus]
+    volumes: [grafana_data:/var/lib/grafana]
+
+volumes:
+  postgres_data:
+  grafana_data:</pre>
+  </div>
+</div>
+
+<!-- ════════════════ PROJECT STRUCTURE ════════════════ -->
+<div id="structure" class="section">
+  <div class="section-header">
+    <h2>📁 Project Structure</h2>
+    <p>Monorepo layout for the full ML platform. Clean separation of ETL, ML, API, and infra concerns.</p>
+  </div>
+
+  <div class="two-col">
+    <div class="code-panel" style="margin-bottom:0">
+      <div class="code-header">
+        <div class="code-title">
+          <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+          &nbsp; Repository Layout
+        </div>
+      </div>
+      <pre class="file-tree">
+<span class="dir">flight-delay-platform/</span>
+├── <span class="dir">etl/</span>
+│   ├── <span class="py">extract.py</span>
+│   ├── <span class="py">transform.py</span>
+│   ├── <span class="py">validate.py</span>
+│   └── <span class="py">load.py</span>
+├── <span class="dir">dags/</span>
+│   ├── <span class="py">flight_etl_dag.py</span>
+│   └── <span class="py">retrain_dag.py</span>
+├── <span class="dir">ml/</span>
+│   ├── <span class="py">train.py</span>
+│   ├── <span class="py">evaluate.py</span>
+│   ├── <span class="py">features.py</span>
+│   └── <span class="py">config.py</span>
+├── <span class="dir">mlops/</span>
+│   ├── <span class="py">model_registry.py</span>
+│   └── <span class="py">promote.py</span>
+├── <span class="dir">api/</span>
+│   ├── <span class="py">main.py</span>
+│   ├── <span class="py">schemas.py</span>
+│   └── <span class="py">middleware.py</span>
+├── <span class="dir">monitoring/</span>
+│   ├── <span class="py">drift_detector.py</span>
+│   ├── <span class="yaml">prometheus.yml</span>
+│   └── <span class="yaml">grafana_dashboard.json</span>
+├── <span class="dir">terraform/</span>
+│   ├── <span class="yaml">main.tf</span>
+│   ├── <span class="yaml">ecs.tf</span>
+│   ├── <span class="yaml">rds.tf</span>
+│   └── <span class="yaml">variables.tf</span>
+├── <span class="dir">tests/</span>
+│   ├── <span class="py">test_etl.py</span>
+│   ├── <span class="py">test_model.py</span>
+│   └── <span class="py">test_api.py</span>
+├── <span class="docker">Dockerfile</span>
+├── <span class="yaml">docker-compose.yml</span>
+├── <span class="yaml">dvc.yaml</span>
+├── <span class="yaml">params.yaml</span>
+├── <span class="req">requirements.txt</span>
+└── <span class="md">README.md</span></pre>
+    </div>
+
+    <div>
+      <div class="info-card" style="margin-bottom:1rem">
+        <h3>🧰 requirements.txt (key deps)</h3>
+        <ul>
+          <li>pandas==2.1.4, numpy==1.26.0</li>
+          <li>scikit-learn==1.3.2</li>
+          <li>xgboost==2.0.2, lightgbm==4.2.0</li>
+          <li>mlflow==2.9.2, dvc[s3]==3.38.0</li>
+          <li>apache-airflow==2.8.0</li>
+          <li>fastapi==0.108.0, uvicorn==0.25.0</li>
+          <li>pydantic==2.5.0</li>
+          <li>evidently==0.4.13</li>
+          <li>prometheus-client==0.19.0</li>
+          <li>hyperopt==0.2.7, boto3==1.34.0</li>
+          <li>great-expectations==0.18.0</li>
+          <li>loguru==0.7.2</li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h3>🌐 Data Sources</h3>
+        <ul>
+          <li><strong>BTS On-Time:</strong> transtats.bts.gov (historical CSV)</li>
+          <li><strong>OpenSky Network:</strong> opensky-network.org (live feed)</li>
+          <li><strong>Aviation Edge:</strong> aviation-edge.com (REST API)</li>
+          <li><strong>NOAA Weather:</strong> api.weather.gov (weather join)</li>
+          <li><strong>FAA ASPM:</strong> FAA airport efficiency data</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════ CI/CD ════════════════ -->
+<div id="cicd" class="section">
+  <div class="section-header">
+    <h2>🔁 CI/CD Pipeline</h2>
+    <p>GitHub Actions for automated testing, Docker build & push to ECR, and deployment to ECS on every merge to main.</p>
+  </div>
+
+  <div class="code-panel">
+    <div class="code-header">
+      <div class="code-title">
+        <span class="dot dot-red"></span><span class="dot dot-yellow"></span><span class="dot dot-green"></span>
+        &nbsp; .github/workflows/deploy.yml
+      </div>
+      <button class="copy-btn" onclick="copyCode(this)">copy</button>
+    </div>
+    <pre>name: CI/CD — Test, Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: flight-delay-inference
+  ECS_SERVICE: flight-delay-api
+  ECS_CLUSTER: flight-delay-ml
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with: { python-version: '3.11' }
+      - name: Install deps
+        run: pip install -r requirements.txt pytest pytest-cov
+      - name: Run unit tests
+        run: pytest tests/ -v --cov=. --cov-report=xml
+      - name: Upload coverage
+        uses: codecov/codecov-action@v3
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install ruff mypy
+      - run: ruff check . &amp;&amp; mypy api/ ml/ --ignore-missing-imports
+
+  build-and-push:
+    needs: [test, lint]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    outputs:
+      image: ${{ steps.build-image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Login to ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build, tag, push image
+        id: build-image
+        run: |
+          IMAGE_TAG=${{ github.sha }}
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download task def
+        run: aws ecs describe-task-definition --task-definition flight-delay-inference
+             --query taskDefinition > task-definition.json
+      - name: Update ECS task image
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: inference
+          image: ${{ needs.build-and-push.outputs.image }}
+      - name: Deploy to ECS
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          service: ${{ env.ECS_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true</pre>
+  </div>
+
+  <div class="three-col">
+    <div class="info-card">
+      <h3>✅ Test Strategy</h3>
+      <ul>
+        <li>Unit: ETL functions, feature engineering</li>
+        <li>Integration: DB write/read roundtrip</li>
+        <li>Model: Score sanity check (AUC > 0.6)</li>
+        <li>API: FastAPI TestClient on all endpoints</li>
+        <li>Data quality: Great Expectations suite</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>🔐 Secrets Management</h3>
+      <ul>
+        <li>AWS Secrets Manager for DB passwords</li>
+        <li>GitHub Secrets for CI/CD credentials</li>
+        <li>ECS task role for S3/ECR access</li>
+        <li>MLflow tracking URI via env var</li>
+        <li>No secrets in code or Docker image</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>🎯 Deployment Strategy</h3>
+      <ul>
+        <li>Blue/Green via ECS rolling update</li>
+        <li>Auto-rollback if health check fails</li>
+        <li>Minimum 1 task always running</li>
+        <li>Canary: 10% traffic to new version first</li>
+        <li>Full cutover after 15min health window</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="section-header" style="margin-top: 2rem;">
+    <h2>🗺 Full MLOps Lifecycle</h2>
+  </div>
+
+  <div class="timeline">
+    <div class="tl-item">
+      <div class="tl-phase">Phase 1 · Days 1–3</div>
+      <div class="tl-title">Data Infrastructure Setup</div>
+      <div class="tl-desc">Provision PostgreSQL (RDS), S3 buckets, configure Airflow. Write and test Extract + Validate + Load operators. Set up DVC remote.</div>
+      <div class="tl-tags"><span class="tag orange">Airflow</span><span class="tag">Postgres</span><span class="tag orange">S3</span><span class="tag">DVC</span></div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-phase">Phase 2 · Days 4–5</div>
+      <div class="tl-title">Feature Engineering & ETL Automation</div>
+      <div class="tl-desc">Implement FlightFeatureEngineer. Schedule daily DAG. Add Great Expectations data validation suite. Test end-to-end pipeline run.</div>
+      <div class="tl-tags"><span class="tag">Pandas</span><span class="tag green">GE</span><span class="tag">Pydantic</span></div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-phase">Phase 3 · Days 6–8</div>
+      <div class="tl-title">Model Training & MLflow Integration</div>
+      <div class="tl-desc">Train all 3 models. Log experiments to MLflow. Run Hyperopt tuning on XGBoost. Register best model. Document SHAP feature importance.</div>
+      <div class="tl-tags"><span class="tag purple">MLflow</span><span class="tag">XGBoost</span><span class="tag">LightGBM</span><span class="tag">Hyperopt</span></div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-phase">Phase 4 · Days 9–10</div>
+      <div class="tl-title">FastAPI Serving + Docker</div>
+      <div class="tl-desc">Build inference API. Add Prometheus metrics middleware. Multi-stage Dockerfile. Local testing with Docker Compose full stack.</div>
+      <div class="tl-tags"><span class="tag">FastAPI</span><span class="tag orange">Docker</span><span class="tag green">Prometheus</span></div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-phase">Phase 5 · Days 11–12</div>
+      <div class="tl-title">Cloud Deployment (AWS ECS)</div>
+      <div class="tl-desc">Write Terraform for ECS Fargate, ALB, auto-scaling. Push image to ECR. Deploy and smoke test live endpoint. Configure CloudWatch alarms.</div>
+      <div class="tl-tags"><span class="tag purple">Terraform</span><span class="tag orange">ECS</span><span class="tag orange">ECR</span><span class="tag">ALB</span></div>
+    </div>
+    <div class="tl-item">
+      <div class="tl-phase">Phase 6 · Days 13–14</div>
+      <div class="tl-title">Monitoring, Drift Detection & CI/CD</div>
+      <div class="tl-desc">Wire Evidently drift reports. Build Grafana dashboards. Set up GitHub Actions CI/CD pipeline with automated deploy on merge to main.</div>
+      <div class="tl-tags"><span class="tag">Evidently</span><span class="tag purple">Grafana</span><span class="tag green">GitHub Actions</span></div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<script>
+function showSection(id, btn) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+function copyCode(btn) {
+  const pre = btn.closest('.code-panel').querySelector('pre');
+  const text = pre.innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'copied!';
+    btn.style.color = 'var(--green)';
+    btn.style.borderColor = 'var(--green)';
+    setTimeout(() => {
+      btn.textContent = 'copy';
+      btn.style.color = '';
+      btn.style.borderColor = '';
+    }, 2000);
+  });
+}
+
+// Accordion support (future use)
+document.querySelectorAll('.acc-header').forEach(h => {
+  h.addEventListener('click', () => {
+    h.classList.toggle('open');
+    const body = h.nextElementSibling;
+    body && body.classList.toggle('open');
+  });
+});
+</script>
+</body>
+</html>
